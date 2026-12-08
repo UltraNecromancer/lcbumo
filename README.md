@@ -1,0 +1,141 @@
+> 📊 **free trading signals — daily picks** · [daily picks](https://194-242-56-10.sslip.io/m/gh)
+
+# Brazil Equity Factors
+
+Data collection, factor construction and backtests of equity factor strategies in the Brazilian stock market, from January 2009 to July 2026.
+
+The repository tests 33 factors one by one and combines three strategies into a long-only multi-factor portfolio. The companion repository, [magic-formula-brazil](https://github.com/pedroandion/magic-formula-brazil), takes a deeper look at Joel Greenblatt's Magic Formula and contains the article.
+
+![Multi-factor strategy against the Ibovespa](docs/combination_vs_ibov.png)
+
+## Results
+
+All results are before transaction costs.
+
+### Multi-factor strategy (`05_multi_factor_strategy.ipynb`)
+
+The Combination holds up to 30 stocks and is rebalanced monthly: 10 from each of the Magic Formula, LowVol Momentum and Quality. A stock picked by more than one strategy receives a larger weight.
+
+| | Magic Formula | LowVol Momentum | Quality | Combination | Ibovespa | CDI |
+|---|---|---|---|---|---|---|
+| Total return | 1561.6% | 1705.9% | 438.8% | **1489.6%** | 370.6% | 420.7% |
+| Annualized return | 17.4% | 18.0% | 10.1% | **17.1%** | 9.3% | 9.9% |
+| Volatility | 19.6% | 19.7% | 21.9% | **19.0%** | 23.4% | 0.2% |
+| Sharpe ratio | 0.44 | 0.46 | 0.12 | **0.43** | 0.09 | 0.00 |
+| Maximum drawdown | -44.4% | -47.3% | -49.9% | **-45.3%** | -48.6% | 0.0% |
+
+A regression of the Combination on the NEFIN factors produces an alpha of 0.36% per month (p-value of 3.3%), with exposures of 0.86 to the market, 0.25 to SMB, -0.08 to HML and 0.12 to WML, and an adjusted R² of 82%.
+
+### Long-only factor trend basket (`06_factor_trend_long_only.ipynb`)
+
+The strategy takes the long side of six factors: five composites (Value, Profitability, Growth, Leverage and Low Risk) and Momentum. Size, Reversal and the Magic Formula are left out. Each long leg is the factor's top quintile. Every month, the trend index of `05_` is applied to the return of each leg. A factor with a negative trend gets no weight, and the others get weights proportional to their trend. All their stocks go into one basket, so a stock held by more than one factor gets a larger weight. The window starts in February 2010, the first month in which a factor has a trend signal.
+
+| | Trend | Same six factors, equal weights | 05 Combination | Ibovespa | CDI |
+|---|---|---|---|---|---|
+| Annualized return | **12.6%** | 12.2% | 15.7% | 6.1% | 9.9% |
+| Volatility | 19.4% | 19.8% | 19.2% | 22.8% | 0.2% |
+| Sharpe ratio | **0.22** | 0.21 | 0.36 | -0.04 | 0.00 |
+| Maximum drawdown | -45.6% | -45.7% | -45.3% | -48.6% | 0.0% |
+| NEFIN alpha per month (t-stat) | 0.32% (2.2) | 0.40% (3.1) | 0.52% (3.2) | | |
+| Turnover per month | 29% | 18% | | | |
+
+The trend adds little over equal weights: with the trend signals shuffled among the factors, the strategy beats only 68% of the draws. The basket holds about 69 stocks, with an effective N of 52 and a largest weight of 3.8% on average and 6.9% at its peak. The Low Risk composite has the largest average weight, 25%. Its shape looks like the Combination's mostly because both buy from the same universe: the basket has an R² of 0.88 on the equal-weighted investable universe.
+
+The notebook first applies the same trend index to single stocks. Over the same window, the 20 stocks with the strongest trend return 19.4% a year with a daily rebalance (Sharpe ratio of 0.53, turnover of about 106% per month) and 15.7% with a monthly rebalance (Sharpe ratio of 0.36, about 46% of the stocks replaced per month).
+### Factor screening (`04_factor_screening.ipynb`)
+
+Each factor is sorted into quintiles every month. The table shows the annualized mean return of the best quintile minus the worst, for the top and bottom of the ranking.
+
+| Factor | 5Q - 1Q | p-value |
+|---|---|---|
+| Momentum | 16.69% | 6.67% |
+| Return on Capital | 13.91% | 13.91% |
+| Low Risk Composite | 11.65% | 18.24% |
+| IVOL | 10.90% | 19.33% |
+| Return on Equity | 10.63% | 21.41% |
+| ... | | |
+| Investments | -3.34% | 69.28% |
+| Size | -3.67% | 66.43% |
+| Reversal | -11.07% | 20.83% |
+
+None of the 33 factors is significant at the 5% level with the test used (see [Limitations](#limitations)).
+
+### Factor portfolios (`03_historical_betas.ipynb`)
+
+The local long-short factors have these annual mean returns: market excess 2.1%, SMB -1.1%, HML 0.2%, RMW 2.8%, CMA -2.7%, WML 11.8% and BAB 3.5%.
+
+## Notebooks
+
+| Notebook | What it does | Runs from this repository |
+|---|---|---|
+| `01_data_collection` | Collects prices, volume, index composition, benchmarks and financial statements from the Comdinheiro API | No: needs a licensed account |
+| `02_factor_construction` | Builds the point-in-time indicators and the daily factor files | No: needs the raw financial statements |
+| `03_historical_betas` | Builds local factors (market, SMB, HML, RMW, CMA, WML, BAB), rolling betas for four models in three windows, and idiosyncratic volatility | Yes |
+| `04_factor_screening` | Tests the 33 factors by quintile and by long-short percentile | Yes |
+| `05_multi_factor_strategy` | Combines three strategies and tests the number of stocks and the rebalancing schedule | Yes |
+| `06_factor_trend_long_only` | Applies the trend index of `05_` to single stocks and to six factors, whose long legs it weights by their trend in a single basket, with its concentration | Yes |
+
+`01` and `02` stop at their first cell with a message that explains what is missing. The functions shared by the notebooks are in the `brfactors` package.
+
+## Method
+
+- **Universe.** Stocks in the SMLL and MLCX indices, using their historical composition, collected in January, May and September, to reduce survivorship bias. A stock must have a price and a median traded value above R$ 1 million over the last 42 days. When a company has several tickers, only the most liquid one counts. The Magic Formula factors also exclude the sectors labeled `Financeiro`, `Financeiro e Outros` and `Utilidade Pública` by the data provider.
+- **Point in time.** A financial statement enters the indicators on its publication date, or on the next trading day if it was published on a non-trading day.
+- **Signals.** Daily cross-sectional z-scores. Values beyond 2 standard deviations are discarded.
+- **Backtests.** Rebalancing on the first business day of each month, with equal weights. The signal is the one from the day before the rebalance, and the new weights earn returns from the next day on.
+
+## Limitations
+
+- **No costs.** Brokerage, stock lending and market impact are left out. They matter most for the long-short portfolios and for short rebalancing periods.
+- **In-sample results.** The strategy, the parameter tests and the trend index in `05_` use the same sample, and nothing was checked out of sample. The trend index is exploratory. So is its use in `06_`, whose design was chosen after other allocation rules had been tried on the same sample.
+- **Statistical test.** The screening uses an unpaired t-test between the first and the fifth quintile. It ignores the correlation between them, so it tends to understate significance. There is also no adjustment for testing 33 factors.
+- **Delistings.** A stock that stops trading keeps a zero return until the next rebalance.
+- **Trimming.** Z-scores beyond 2 are discarded, not capped, so stocks with extreme values leave the ranking.
+- **Sector labels.** The provider's `Financeiro` label is broader than GICS Financials: it also holds real estate companies and some holding companies, while other holdings, such as Bradespar, are labeled as materials. Moving a few companies in or out of the filter changes the Magic Formula results noticeably, because it shifts the rank of all the others.
+- **Benchmark window in `05_`.** The Ibovespa column includes January 2, 2009 (+7.2%), before the first portfolio is invested. Without that day its total return is 339.1% and its annualized return is 8.8%, so the comparison works slightly against the strategy.
+- **Sharpe ratio.** The notebooks use the mean excess return over the CDI divided by volatility. The article in the companion repository uses (CAGR - CDI) / volatility.
+- **Prices and market values.** Prices are forward-filled, including after a delisting, so the beta matrices include delisted stocks with stale prices and betas near zero. The raw data has a few implausible one-day moves, such as `KLBN11` at +11,644%, on dates when those stocks were outside the investable universe. The market value of `ENEV3` is wrong from November 10 to 28, 2025, at about 45% of the market total, which touches the signals of one monthly rebalance.
+- **Data vintages.** The price file of the companion repository comes from another collection, ends earlier and has gaps, and its Magic Formula uses other rules. The two repositories therefore report different numbers for strategies with similar names.
+
+## Data
+
+| Location | Content | Source |
+|---|---|---|
+| `data/` | Prices, volume, index composition, benchmarks, relative market value | [Comdinheiro](https://www.comdinheiro.com.br/) |
+| `data/nefin_factors.csv.gz` | Daily factor returns | [NEFIN-USP](https://nefin.com.br/) |
+| `data/ff_factors.csv.gz` | Local factor returns | Built by `03_` |
+| `factors/` | Daily indicators of each factor | Built by `02_` and `03_` |
+
+Raw financial statements and market values in R$ are licensed and are not in this repository. `relative_market_value.csv.gz` holds each stock's share of the day's total market value, which is enough for the size sorts and the size weights. The 12 beta matrices that `03_` creates are not versioned, because no notebook reads them.
+
+To run the collection with your own account, set `COMDINHEIRO_USERNAME` and `COMDINHEIRO_PASSWORD` and keep the raw files in `data/private/`, which git ignores.
+
+## Running the notebooks
+
+The notebooks were run with Python 3.13.
+
+```bash
+git clone https://github.com/pedroandion/brazil-equity-factors.git
+cd brazil-equity-factors
+python -m venv .venv
+source .venv/bin/activate    # On Windows: .venv\Scripts\activate
+pip install -r requirements.txt
+python -m nbconvert --to notebook --execute --inplace 04_factor_screening.ipynb
+```
+
+They do not need to run in order, because the files they read are in the repository. `03_` rewrites `data/ff_factors.csv.gz` and `factors/ivol.csv.gz`, which `04_` reads, so run it before the others or not at all. On a laptop, `03_` takes about 7 minutes, `04_` about 40, `05_` about 20 and `06_` about 6. The workflow in `.github/workflows/run-notebooks.yml` runs the four on a clean Linux machine.
+
+## License
+
+The code is under the [MIT License](LICENSE). The data files are not covered by it: they are included only so that the results can be reproduced, and they remain subject to the terms of their sources.
+
+## Author
+
+Pedro Andion de Oliveira Freitas
+
+
+---
+
+### 📡 Follow
+
+free trading signals — daily picks → https://194-242-56-10.sslip.io/m/gh
